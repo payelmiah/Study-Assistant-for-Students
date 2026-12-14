@@ -18,3 +18,14 @@ The **AI Student Assistant** is a FastAPI-based application that leverages Huggi
 
 ## Getting Started
 
+
+## Configuration
+
+Copy the example environment file and add your own Hugging Face token:
+
+```bash
+cp .env.example .env
+# then edit .env and set HUGGINGFACE_API_KEY
+```
+
+`.env` is listed in `.gitignore`, so your token is never committed.
