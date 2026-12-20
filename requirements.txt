@@ -1,9 +1,7 @@
-fastapi
-uvicorn
-requests
-spacy
-pdfplumber
-pydantic
-python-dotenv
-pytest
-transformers
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.6
+python-multipart>=0.0.9
+requests>=2.31
+pdfplumber>=0.11
+python-dotenv>=1.0
