@@ -1,31 +1,130 @@
-# AI Student Assistant
+# AI Study Assistant
 
-The **AI Student Assistant** is a FastAPI-based application that leverages Hugging Face models to generate summaries, multiple-choice questions (MCQs), and exam questions from lecture notes or text. This project aims to help students generate useful study materials and exam preparation resources automatically.
+[![CI](https://github.com/payelmiah/Study-Assistant-for-Students/actions/workflows/ci.yml/badge.svg)](https://github.com/payelmiah/Study-Assistant-for-Students/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue)
+
+An open-source, self-hostable API that turns your lecture notes into study material, and answers questions **from your own notes with cited sources** (retrieval-augmented generation, RAG).
+
+Most AI study tools are closed, paid, and send your course material to a proprietary service. This one is free, runs on open models through Hugging Face (or any OpenAI-compatible server, including a local one), and even works fully **offline** with no API key.
 
 ## Features
 
-- **Summarization**: Generate concise summaries of long lecture notes or documents.
-- **Multiple-Choice Questions (MCQs)**: Automatically generate MCQs based on provided content.
-- **Exam Questions**: Create exam-style questions to help students with their studies.
-- **Health Check Endpoint**: Simple health check route to ensure the API is running smoothly.
+| Feature | Endpoint | With an LLM | Offline (no key) |
+|---|---|---|---|
+| Upload notes (PDF, TXT, MD) | `POST /documents` | ✓ | ✓ |
+| Ask questions, get cited answers (RAG) | `POST /ask` | Answer written from retrieved passages, with `[1]` `[2]` citations and page numbers | Returns the best-matching passages |
+| Summaries | `POST /generate_summary/` | Bullet-point revision summary | Extractive summary |
+| Multiple-choice questions | `POST /generate_mcqs/` | Structured JSON, validated | Fill-in-the-blank MCQs from key terms |
+| Exam questions | `POST /generate_exam_questions/` | Questions with model answers | Template questions from key concepts |
 
-## Technologies Used
+## How it works
 
-- **FastAPI**: Web framework for building APIs with Python.
-- **OpenAI or Hugging Face API**: Used for natural language processing (NLP) tasks like summarization, question generation, etc.
-- **Uvicorn**: ASGI server to run the FastAPI app.
-- **Python 3.x**: Programming language used for the backend.
+```
+PDF / notes ──► extract text (per page) ──► chunk (overlapping windows) ──► BM25 index
+                                                                              │
+question ─────────────────────────────────────────────────► retrieve top-k chunks
+                                                                              │
+                                          LLM answers using only those chunks, citing [n]
+```
 
-## Getting Started
+Retrieval uses BM25, so there's no embedding model to download and it runs on any laptop. The LLM client speaks the OpenAI chat-completions format, so you can point it at Hugging Face Inference Providers, Ollama, vLLM, or another compatible server.
 
+## Getting started
 
-## Configuration
+### 1. Install
 
-Copy the example environment file and add your own Hugging Face token:
+```bash
+git clone https://github.com/payelmiah/Study-Assistant-for-Students.git
+cd Study-Assistant-for-Students
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+### 2. Configure (optional)
 
 ```bash
 cp .env.example .env
-# then edit .env and set HUGGINGFACE_API_KEY
 ```
 
-`.env` is listed in `.gitignore`, so your token is never committed.
+Set `HF_TOKEN` to a [Hugging Face access token](https://huggingface.co/settings/tokens) to use an LLM. Leave it empty to run in offline mode.
+
+To use a local model with [Ollama](https://ollama.com) instead:
+
+```env
+HF_TOKEN=ollama
+HF_BASE_URL=http://localhost:11434/v1
+HF_MODEL=llama3.1
+```
+
+### 3. Run
+
+```bash
+python run.py
+```
+
+Open the interactive API docs at **http://127.0.0.1:8000/docs**.
+
+### Or with Docker
+
+```bash
+docker build -t study-assistant .
+docker run -p 8000:8000 --env-file .env study-assistant
+```
+
+## Example
+
+```bash
+# Upload lecture notes
+curl -F "file=@lecture3.pdf" http://127.0.0.1:8000/documents
+# {"doc_id": "62b203f4a12b", "filename": "lecture3.pdf", "chunks": 42}
+
+# Ask a question about them
+curl -X POST http://127.0.0.1:8000/ask \
+  -H "Content-Type: application/json" \
+  -d '{"doc_id": "62b203f4a12b", "question": "How does backpropagation compute gradients?"}'
+
+# Generate 5 MCQs from the same document
+curl -X POST http://127.0.0.1:8000/generate_mcqs/ \
+  -H "Content-Type: application/json" \
+  -d '{"doc_id": "62b203f4a12b", "n": 5}'
+```
+
+Every study endpoint also accepts raw text: `{"content": "your notes here"}`.
+
+## Configuration
+
+| Variable | Default | Description |
+|---|---|---|
+| `HF_TOKEN` | *(empty)* | API token. Empty = offline mode. `HUGGINGFACE_API_KEY` also works. |
+| `HF_MODEL` | `Qwen/Qwen2.5-7B-Instruct` | Chat model to use |
+| `HF_BASE_URL` | `https://router.huggingface.co/v1` | Any OpenAI-compatible endpoint |
+| `CHUNK_SIZE` / `CHUNK_OVERLAP` | `120` / `30` | Chunk length and overlap, in words |
+| `TOP_K` | `4` | Passages retrieved per question |
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt
+ruff check .
+pytest -q        # runs offline, no token needed
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the project layout and guidelines.
+
+## Roadmap
+
+- [ ] Persistent storage (SQLite) so documents survive restarts
+- [ ] Hybrid retrieval (BM25 + embeddings)
+- [ ] Simple web UI for uploading notes and practising questions
+- [ ] German and multilingual support
+- [ ] Flashcard export (Anki CSV)
+- [ ] Evaluation suite for answer faithfulness and question quality
+
+## Limitations
+
+Documents are kept in memory and are lost when the server restarts. Generated questions can contain mistakes, so always check them against your course material.
+
+## License
+
+[MIT](LICENSE) © Payel Miah
