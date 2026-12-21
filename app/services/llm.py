@@ -43,9 +43,12 @@ class HuggingFaceLLM:
         if resp.status_code != 200:
             raise LLMError(f"Model provider returned {resp.status_code}: {resp.text[:300]}")
         try:
-            return resp.json()["choices"][0]["message"]["content"].strip()
-        except (KeyError, IndexError, ValueError) as exc:
+            content = resp.json()["choices"][0]["message"]["content"]
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise LLMError("Unexpected response format from the model provider") from exc
+        if not isinstance(content, str) or not content.strip():
+            raise LLMError("The model returned an empty answer")
+        return content.strip()
 
 
 _llm: LLM | None = None

@@ -42,15 +42,16 @@ class FakeLLM:
 
 
 @pytest.fixture(autouse=True)
-def offline(monkeypatch):
+def offline(monkeypatch, tmp_path):
     """Default every test to offline mode with an empty store."""
     llm_module.set_llm(None)
     monkeypatch.delenv("HF_TOKEN", raising=False)
     monkeypatch.delenv("HUGGINGFACE_API_KEY", raising=False)
-    store._docs.clear()
+    monkeypatch.setenv("DATABASE_PATH", str(tmp_path / "test.db"))
+    store._cache.clear()
     yield
     llm_module.set_llm(None)
-    store._docs.clear()
+    store._cache.clear()
 
 
 @pytest.fixture

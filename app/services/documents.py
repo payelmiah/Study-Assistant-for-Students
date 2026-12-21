@@ -10,6 +10,10 @@ class UnsupportedFileError(ValueError):
     pass
 
 
+class UnreadableFileError(ValueError):
+    pass
+
+
 @dataclass
 class Chunk:
     id: int
@@ -24,14 +28,19 @@ def extract_text(filename: str, data: bytes) -> list[tuple[int | None, str]]:
         import pdfplumber
 
         pages = []
-        with pdfplumber.open(io.BytesIO(data)) as pdf:
-            for number, page in enumerate(pdf.pages, start=1):
-                text = page.extract_text() or ""
-                if text.strip():
-                    pages.append((number, text))
+        try:
+            with pdfplumber.open(io.BytesIO(data)) as pdf:
+                for number, page in enumerate(pdf.pages, start=1):
+                    text = page.extract_text() or ""
+                    if text.strip():
+                        pages.append((number, text))
+        except Exception as exc:  # the PDF parser raises many different error types
+            raise UnreadableFileError(
+                "Could not read this PDF. It may be damaged or password-protected."
+            ) from exc
         return pages
     if name.endswith((".txt", ".md")):
-        return [(None, data.decode("utf-8", errors="replace"))]
+        return [(None, data.decode("utf-8-sig", errors="replace"))]
     raise UnsupportedFileError(
         f"Unsupported file type: {filename}. Use one of {', '.join(SUPPORTED_EXTENSIONS)}."
     )

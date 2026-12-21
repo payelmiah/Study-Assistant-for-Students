@@ -5,12 +5,22 @@ from collections import Counter
 
 from app.services.documents import Chunk
 
-_TOKEN = re.compile(r"[a-zA-Z0-9äöüÄÖÜß]+")
-_STOPWORDS = {
+_TOKEN = re.compile(r"[^\W_]+")  # letters and digits, including ä, ß, é
+_ENGLISH = {
     "a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "how", "in", "is",
     "it", "of", "on", "or", "that", "the", "this", "to", "was", "what", "when", "which",
     "who", "why", "with", "does", "do", "can",
 }
+# "war" (was) and "hat" (has) are left out: they are meaningful words in English notes.
+_GERMAN = {
+    "aber", "als", "am", "auch", "auf", "aus", "bei", "beim", "bis", "das", "dass", "dem",
+    "den", "der", "des", "die", "dies", "diese", "dieser", "dieses", "durch", "ein", "eine",
+    "einem", "einen", "einer", "eines", "er", "es", "für", "haben", "ich", "im", "ist", "kann",
+    "man", "mit", "nach", "nicht", "oder", "sich", "sie", "sind", "so", "über", "um", "und",
+    "von", "vom", "vor", "warum", "welche", "welcher", "welches", "wenn", "wer", "werden",
+    "wie", "wird", "wo", "zu", "zum", "zur", "zwischen",
+}
+_STOPWORDS = _ENGLISH | _GERMAN
 
 
 def tokenize(text: str) -> list[str]:

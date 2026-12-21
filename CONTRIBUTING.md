@@ -32,11 +32,11 @@ app/
     retrieval.py  BM25 retriever
     llm.py        OpenAI-compatible client (Hugging Face router by default)
     study.py      Summaries, MCQs, exam questions, grounded Q&A
-    store.py      In-memory document store
+    store.py      SQLite document store
   config.py     Settings from environment variables
 tests/          pytest suite
 ```
 
 ## Good first issues
 
-Look for issues labelled `good first issue`. Ideas: more file types (DOCX, PPTX), a German stopword list, or flashcard export (Anki CSV).
+Look for issues labelled `good first issue`. Ideas: more file types (DOCX, PPTX), or flashcard export (Anki CSV).
