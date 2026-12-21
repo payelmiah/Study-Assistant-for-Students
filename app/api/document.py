@@ -8,6 +8,8 @@ from app.services.documents import UnsupportedFileError, extract_text
 from app.services.llm import LLMError
 from app.services.store import store
 
+# Plain `def` endpoints on purpose: PDF parsing and model calls block, so FastAPI runs them in
+# a thread pool and one slow request does not freeze the server for everyone else.
 router = APIRouter()
 
 MAX_UPLOAD_BYTES = 20 * 1024 * 1024
@@ -49,9 +51,9 @@ def _run(fn, *args, **kwargs):
 
 
 @router.post("/documents", status_code=201, tags=["documents"])
-async def upload_document(file: UploadFile = File(...)):
+def upload_document(file: UploadFile = File(...)):
     """Upload lecture notes (PDF, TXT or Markdown). Returns a `doc_id` for later requests."""
-    data = await file.read()
+    data = file.file.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
         raise HTTPException(413, "File is larger than 20 MB")
     try:
@@ -65,18 +67,18 @@ async def upload_document(file: UploadFile = File(...)):
 
 
 @router.get("/documents", tags=["documents"])
-async def list_documents():
-    return [{"doc_id": d.id, "filename": d.filename, "chunks": len(d.chunks)} for d in store.all()]
+def list_documents():
+    return [{"doc_id": d.id, "filename": d.filename, "chunks": d.chunk_count} for d in store.all()]
 
 
 @router.delete("/documents/{doc_id}", status_code=204, tags=["documents"])
-async def delete_document(doc_id: str):
+def delete_document(doc_id: str):
     if not store.delete(doc_id):
         raise HTTPException(404, f"Document '{doc_id}' not found")
 
 
 @router.post("/ask", tags=["rag"])
-async def ask(req: AskRequest):
+def ask(req: AskRequest):
     """Answer a question grounded in an uploaded document, with cited source passages."""
     doc = store.get(req.doc_id)
     if doc is None:
@@ -86,15 +88,15 @@ async def ask(req: AskRequest):
 
 
 @router.post("/generate_summary/", tags=["study"])
-async def generate_summary(req: StudyRequest):
+def generate_summary(req: StudyRequest):
     return _run(study.summarize, _text_for(req))
 
 
 @router.post("/generate_mcqs/", tags=["study"])
-async def generate_mcqs(req: StudyRequest):
+def generate_mcqs(req: StudyRequest):
     return _run(study.generate_mcqs, _text_for(req), req.n)
 
 
 @router.post("/generate_exam_questions/", tags=["study"])
-async def generate_exam_questions(req: StudyRequest):
+def generate_exam_questions(req: StudyRequest):
     return _run(study.generate_exam_questions, _text_for(req), req.n)

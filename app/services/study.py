@@ -30,14 +30,44 @@ def _keywords(text: str, n: int = 20) -> list[str]:
     return [w for w, _ in counts.most_common(n)]
 
 
-def _extract_json(raw: str):
-    match = re.search(r"\[.*\]", raw, re.DOTALL)
-    if not match:
-        raise LLMError("Model did not return a JSON list")
-    try:
-        return json.loads(match.group(0))
-    except json.JSONDecodeError as exc:
-        raise LLMError("Model returned invalid JSON") from exc
+def _extract_json(raw: str) -> list:
+    """Find the first JSON list of objects in the reply, ignoring any text around it."""
+    decoder = json.JSONDecoder()
+    for match in re.finditer(r"\[", raw):
+        try:
+            value, _ = decoder.raw_decode(raw, match.start())
+        except json.JSONDecodeError:
+            continue
+        if isinstance(value, list) and any(isinstance(v, dict) for v in value):
+            return value
+    raise LLMError("Model did not return a valid JSON list")
+
+
+def _fit_context(text: str, limit: int = MAX_CONTEXT_CHARS, parts: int = 8) -> tuple[str, bool]:
+    """Shorten long notes to `limit` characters by taking evenly spaced excerpts.
+
+    Cutting at the limit would ignore the end of a long lecture. Returns the text and
+    whether it was shortened.
+    """
+    if len(text) <= limit:
+        return text, False
+    separator = "\n[...]\n"
+    size = (limit - len(separator) * (parts - 1)) // parts
+    starts = [round(i * (len(text) - size) / (parts - 1)) for i in range(parts)]
+    return separator.join(text[start : start + size] for start in starts), True
+
+
+def _is_valid_mcq(q) -> bool:
+    if not isinstance(q, dict) or not isinstance(q.get("question"), str):
+        return False
+    options = q.get("options")
+    return (
+        isinstance(options, list)
+        and len(options) == 4
+        and all(isinstance(o, str) for o in options)
+        and len(set(options)) == 4
+        and q.get("answer") in options
+    )
 
 
 # ---------- Summary ----------
@@ -59,12 +89,14 @@ def summarize(text: str, llm: LLM | None = None) -> dict:
     llm = llm or get_llm()
     if llm is None:
         return {"mode": "offline", "summary": _extractive_summary(text)}
+    notes, shortened = _fit_context(text)
     prompt = (
         "Summarize these lecture notes for exam revision. Use short bullet points covering "
         "the key concepts, definitions and relationships.\n\n"
-        f"NOTES:\n{text[:MAX_CONTEXT_CHARS]}"
+        f"NOTES:\n{notes}"
     )
-    return {"mode": "llm", "summary": llm.complete(SYSTEM_PROMPT, prompt)}
+    summary = llm.complete(SYSTEM_PROMPT, prompt)
+    return {"mode": "llm", "summary": summary, "shortened": shortened}
 
 
 # ---------- Multiple-choice questions ----------
@@ -105,20 +137,19 @@ def generate_mcqs(text: str, n: int = 5, llm: LLM | None = None) -> dict:
     llm = llm or get_llm()
     if llm is None:
         return {"mode": "offline", "mcqs": _offline_mcqs(text, n)}
+    notes, shortened = _fit_context(text)
     prompt = (
         f"Write {n} multiple-choice questions that test understanding of the notes below. "
         "Return ONLY a JSON list. Each item must have the keys "
         '"question", "options" (list of 4 strings), "answer" (one of the options) '
         'and "explanation".\n\n'
-        f"NOTES:\n{text[:MAX_CONTEXT_CHARS]}"
+        f"NOTES:\n{notes}"
     )
     items = _extract_json(llm.complete(SYSTEM_PROMPT, prompt, max_tokens=1500))
-    valid = [
-        q for q in items
-        if isinstance(q, dict) and {"question", "options", "answer"} <= q.keys()
-        and q["answer"] in q["options"]
-    ]
-    return {"mode": "llm", "mcqs": valid[:n]}
+    valid = [q for q in items if _is_valid_mcq(q)]
+    if not valid:
+        raise LLMError("Model returned no usable questions, please try again")
+    return {"mode": "llm", "mcqs": valid[:n], "shortened": shortened}
 
 
 # ---------- Exam questions ----------
@@ -138,16 +169,18 @@ def generate_exam_questions(text: str, n: int = 5, llm: LLM | None = None) -> di
             for i, k in enumerate(kws[:n])
         ]
         return {"mode": "offline", "exam_questions": questions}
+    notes, shortened = _fit_context(text)
     prompt = (
         f"Write {n} exam-style open questions about the notes below, mixing recall, "
         "explanation and application. Return ONLY a JSON list of objects with the keys "
         '"question" and "model_answer".\n\n'
-        f"NOTES:\n{text[:MAX_CONTEXT_CHARS]}"
+        f"NOTES:\n{notes}"
     )
     items = _extract_json(llm.complete(SYSTEM_PROMPT, prompt, max_tokens=1500))
     return {
         "mode": "llm",
         "exam_questions": [q for q in items if isinstance(q, dict) and "question" in q][:n],
+        "shortened": shortened,
     }
 
 

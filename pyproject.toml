@@ -1,6 +1,6 @@
 [project]
 name = "study-assistant-for-students"
-version = "0.2.0"
+version = "0.3.0"
 description = "FastAPI + RAG study assistant: summaries, MCQs, exam questions and cited Q&A from lecture notes"
 requires-python = ">=3.10"
 license = { text = "MIT" }

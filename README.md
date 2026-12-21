@@ -21,14 +21,14 @@ Most AI study tools are closed, paid, and send your course material to a proprie
 ## How it works
 
 ```
-PDF / notes ──► extract text (per page) ──► chunk (overlapping windows) ──► BM25 index
+PDF / notes ──► extract text (per page) ──► chunk (overlapping windows) ──► SQLite + BM25 index
                                                                               │
 question ─────────────────────────────────────────────────► retrieve top-k chunks
                                                                               │
                                           LLM answers using only those chunks, citing [n]
 ```
 
-Retrieval uses BM25, so there's no embedding model to download and it runs on any laptop. The LLM client speaks the OpenAI chat-completions format, so you can point it at Hugging Face Inference Providers, Ollama, vLLM, or another compatible server.
+Uploaded notes are saved in a local SQLite file, so they are still there after a restart. Retrieval uses BM25 with English and German stopwords, so there's no embedding model to download and it runs on any laptop. The LLM client speaks the OpenAI chat-completions format, so you can point it at Hugging Face Inference Providers, Ollama, vLLM, or another compatible server.
 
 ## Getting started
 
@@ -69,7 +69,7 @@ Open the interactive API docs at **http://127.0.0.1:8000/docs**.
 
 ```bash
 docker build -t study-assistant .
-docker run -p 8000:8000 --env-file .env study-assistant
+docker run -p 8000:8000 --env-file .env -e DATABASE_PATH=/data/study.db -v study-data:/data study-assistant
 ```
 
 ## Example
@@ -101,6 +101,7 @@ Every study endpoint also accepts raw text: `{"content": "your notes here"}`.
 | `HF_BASE_URL` | `https://router.huggingface.co/v1` | Any OpenAI-compatible endpoint |
 | `CHUNK_SIZE` / `CHUNK_OVERLAP` | `120` / `30` | Chunk length and overlap, in words |
 | `TOP_K` | `4` | Passages retrieved per question |
+| `DATABASE_PATH` | `data/study.db` | SQLite file for uploaded notes |
 
 ## Development
 
@@ -114,16 +115,19 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the project layout and guidelines.
 
 ## Roadmap
 
-- [ ] Persistent storage (SQLite) so documents survive restarts
+- [x] Persistent storage (SQLite) so documents survive restarts
 - [ ] Hybrid retrieval (BM25 + embeddings)
 - [ ] Simple web UI for uploading notes and practising questions
-- [ ] German and multilingual support
+- [ ] Full German and multilingual support (German stopwords are done)
 - [ ] Flashcard export (Anki CSV)
 - [ ] Evaluation suite for answer faithfulness and question quality
 
 ## Limitations
 
-Documents are kept in memory and are lost when the server restarts. Generated questions can contain mistakes, so always check them against your course material.
+- There is no login, and notes are stored unencrypted in the SQLite file. Run it on your own machine, not on the public internet.
+- Scanned PDFs without a text layer are not supported (no OCR).
+- With an LLM, notes over 12,000 characters are shortened to evenly spaced excerpts for summaries and questions. The response then says `"shortened": true`. `/ask` always searches the full document.
+- Generated questions can contain mistakes, so always check them against your course material.
 
 ## License
 

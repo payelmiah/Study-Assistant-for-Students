@@ -19,6 +19,7 @@ class Settings:
     chunk_overlap: int
     top_k: int
     request_timeout: float
+    database_path: str
 
 
 def get_settings() -> Settings:
@@ -30,4 +31,5 @@ def get_settings() -> Settings:
         chunk_overlap=int(os.getenv("CHUNK_OVERLAP", "30")),
         top_k=int(os.getenv("TOP_K", "4")),
         request_timeout=float(os.getenv("REQUEST_TIMEOUT", "60")),
+        database_path=os.getenv("DATABASE_PATH") or "data/study.db",
     )
